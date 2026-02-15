@@ -1,0 +1,17 @@
+{
+  "name": "text-adventure-api",
+  "version": "1.0.0",
+  "description": "A text adventure game powered by a REST API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "express": "^5.2.1"
+  }
+}

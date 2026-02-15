@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Text Adventure</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0a0a;
+            color: #c0c0c0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+        }
+        .game-container {
+            max-width: 700px;
+            width: 100%;
+        }
+        h1 {
+            text-align: center;
+            color: #d4a020;
+            font-size: 2rem;
+            margin-bottom: 5px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #555;
+            font-size: 0.85rem;
+            margin-bottom: 20px;
+        }
+        .stats-bar {
+            display: flex;
+            justify-content: space-between;
+            background: #1a1a1a;
+            padding: 10px 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 0.85rem;
+            border: 1px solid #333;
+        }
+        .stats-bar span { color: #888; }
+        .stats-bar .value { color: #d4a020; font-weight: bold; }
+        #output {
+            background: #111;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 20px;
+            min-height: 350px;
+            max-height: 500px;
+            overflow-y: auto;
+            margin-bottom: 15px;
+            line-height: 1.7;
+        }
+        #output p {
+            margin-bottom: 4px;
+        }
+        .msg-action { color: #6abf6a; }
+        .msg-damage { color: #e05555; }
+        .msg-info { color: #c0c0c0; }
+        .msg-system { color: #d4a020; }
+        .msg-loot { color: #60a5fa; }
+        .input-area {
+            display: flex;
+            gap: 10px;
+        }
+        #command-input {
+            flex: 1;
+            padding: 12px 15px;
+            background: #1a1a1a;
+            border: 2px solid #333;
+            color: #e0e0e0;
+            font-family: 'Courier New', monospace;
+            font-size: 1rem;
+            border-radius: 8px;
+            outline: none;
+        }
+        #command-input:focus { border-color: #d4a020; }
+        #command-input::placeholder { color: #444; }
+        button {
+            padding: 12px 20px;
+            background: transparent;
+            border: 2px solid #d4a020;
+            color: #d4a020;
+            font-family: 'Courier New', monospace;
+            font-size: 1rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        button:hover { background: #d4a020; color: #0a0a0a; }
+        .quick-commands {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .quick-cmd {
+            padding: 5px 12px;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            color: #888;
+            font-family: 'Courier New', monospace;
+            font-size: 0.8rem;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .quick-cmd:hover { border-color: #d4a020; color: #d4a020; }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>Dungeon Crawler</h1>
+        <p class="subtitle">A text adventure powered by a REST API</p>
+
+        <div class="stats-bar">
+            <span>HP: <span id="hp" class="value">100/100</span></span>
+            <span>ATK: <span id="atk" class="value">10</span></span>
+            <span>DEF: <span id="def" class="value">5</span></span>
+            <span>XP: <span id="xp" class="value">0</span></span>
+            <span>Room: <span id="room" class="value">—</span></span>
+        </div>
+
+        <div id="output"></div>
+
+        <div class="input-area">
+            <input type="text" id="command-input" placeholder="Type a command..." autocomplete="off">
+            <button id="send-btn">Send</button>
+        </div>
+
+        <div class="quick-commands">
+            <button class="quick-cmd" data-cmd="look">look</button>
+            <button class="quick-cmd" data-cmd="north">north</button>
+            <button class="quick-cmd" data-cmd="south">south</button>
+            <button class="quick-cmd" data-cmd="east">east</button>
+            <button class="quick-cmd" data-cmd="west">west</button>
+            <button class="quick-cmd" data-cmd="fight">fight</button>
+            <button class="quick-cmd" data-cmd="inventory">inventory</button>
+            <button class="quick-cmd" data-cmd="stats">stats</button>
+            <button class="quick-cmd" data-cmd="help">help</button>
+        </div>
+    </div>
+
+    <script>
+        // ---- ELEMENTS ----
+        const output = document.getElementById("output");
+        const input = document.getElementById("command-input");
+        const sendBtn = document.getElementById("send-btn");
+        const hpEl = document.getElementById("hp");
+        const atkEl = document.getElementById("atk");
+        const defEl = document.getElementById("def");
+        const xpEl = document.getElementById("xp");
+        const roomEl = document.getElementById("room");
+
+        let gameId = null;
+
+        // ---- START A NEW GAME ----
+        async function startGame() {
+            // POST request to our API to create a new game
+            const res = await fetch("/api/games", { method: "POST" });
+            const data = await res.json();
+            gameId = data.gameId;
+            updateStats(data);
+            addMessages(["🏰 Welcome to the Dungeon!", "Type 'help' for commands, or 'look' to examine your surroundings.", ""]);
+        }
+
+        // ---- SEND A COMMAND ----
+        async function sendCommand(command) {
+            if (!gameId || !command.trim()) return;
+
+            // Show what the player typed
+            addMessages([`> ${command}`]);
+
+            // POST the command to our API
+            const res = await fetch(`/api/games/${gameId}/command`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ command }),
+            });
+
+            const data = await res.json();
+            addMessages(data.messages);
+            updateStats(data);
+
+            // If game over, offer restart
+            if (data.gameOver) {
+                addMessages(["", "Type 'new' to start a new game."]);
+            }
+        }
+
+        // ---- DISPLAY MESSAGES ----
+        function addMessages(messages) {
+            messages.forEach((msg) => {
+                const p = document.createElement("p");
+                p.textContent = msg;
+
+                // Color-code messages based on content
+                if (msg.startsWith(">")) p.className = "msg-system";
+                else if (msg.includes("damage") || msg.includes("slain") || msg.includes("fainted")) p.className = "msg-damage";
+                else if (msg.includes("picked up") || msg.includes("Inventory")) p.className = "msg-loot";
+                else if (msg.includes("defeated") || msg.includes("WIN") || msg.includes("moved")) p.className = "msg-action";
+                else p.className = "msg-info";
+
+                output.appendChild(p);
+            });
+
+            // Auto-scroll to bottom
+            output.scrollTop = output.scrollHeight;
+        }
+
+        // ---- UPDATE STATS BAR ----
+        function updateStats(data) {
+            if (data.player) {
+                hpEl.textContent = `${data.player.hp}/${data.player.maxHp}`;
+                atkEl.textContent = data.player.attack;
+                defEl.textContent = data.player.defense;
+                xpEl.textContent = data.player.xp;
+            }
+            if (data.currentRoom) {
+                roomEl.textContent = data.currentRoom;
+            }
+        }
+
+        // ---- EVENT LISTENERS ----
+        sendBtn.addEventListener("click", () => {
+            const cmd = input.value.trim();
+            if (cmd === "new") {
+                output.innerHTML = "";
+                startGame();
+            } else {
+                sendCommand(cmd);
+            }
+            input.value = "";
+            input.focus();
+        });
+
+        input.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") sendBtn.click();
+        });
+
+        // Quick command buttons
+        document.querySelectorAll(".quick-cmd").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                sendCommand(btn.dataset.cmd);
+            });
+        });
+
+        // ---- START ----
+        startGame();
+        input.focus();
+    </script>
+</body>
+</html>
